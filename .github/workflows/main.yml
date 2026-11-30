@@ -19,11 +19,81 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - name: Test and enforce 70% coverage
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run Jest tests and enforce 70% coverage
+        id: jest
+        continue-on-error: true
         run: npm run test:coverage -- --coverageThreshold='{"global":{"branches":70,"functions":70,"lines":70,"statements":70}}'
+      - name: Run Playwright E2E tests
+        id: playwright
+        continue-on-error: true
+        run: npm run test:e2e
+      - name: Report test execution to OpenObserve
+        if: always()
+        env:
+          OPENOBSERVE_URL: ${{ secrets.OPENOBSERVE_URL }}
+          OPENOBSERVE_USER: ${{ secrets.OPENOBSERVE_USER }}
+          OPENOBSERVE_PASSWORD: ${{ secrets.OPENOBSERVE_PASSWORD }}
+          OPENOBSERVE_ORG: ${{ secrets.OPENOBSERVE_ORG }}
+          JEST_OUTCOME: ${{ steps.jest.outcome }}
+          PLAYWRIGHT_OUTCOME: ${{ steps.playwright.outcome }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          ACTOR_NAME: ${{ github.actor }}
+          REPO_NAME: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          if [ -z "$OPENOBSERVE_URL" ] || [ -z "$OPENOBSERVE_USER" ] || [ -z "$OPENOBSERVE_PASSWORD" ]; then
+            echo "OpenObserve secrets not configured; skipping telemetry report"
+            exit 0
+          fi
+          ORG="${OPENOBSERVE_ORG:-default}"
+          OVERALL="failure"
+          if [ "$JEST_OUTCOME" = "success" ] && [ "$PLAYWRIGHT_OUTCOME" = "success" ]; then
+            OVERALL="success"
+          fi
+          PAYLOAD=$(node -e '
+            const payload = [{
+              event_type: "ci_test",
+              stage: "automated_tests",
+              status: process.env.OVERALL,
+              jest_status: process.env.JEST_OUTCOME,
+              playwright_status: process.env.PLAYWRIGHT_OUTCOME,
+              commit_sha: process.env.COMMIT_SHA,
+              commit_message: (process.env.COMMIT_MSG || "").split("\n")[0],
+              branch: process.env.BRANCH_NAME,
+              actor: process.env.ACTOR_NAME,
+              repository: process.env.REPO_NAME,
+              run_id: process.env.RUN_ID,
+              run_url: `${process.env.SERVER_URL}/${process.env.REPO_NAME}/actions/runs/${process.env.RUN_ID}`,
+              deploy_blocked: process.env.OVERALL !== "success",
+              timestamp: new Date().toISOString()
+            }];
+            process.stdout.write(JSON.stringify(payload));
+          ' OVERALL="$OVERALL")
+          curl -fsS --max-time 10 -X POST \
+            -u "${OPENOBSERVE_USER}:${OPENOBSERVE_PASSWORD}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "${OPENOBSERVE_URL%/}/api/${ORG}/cicd_events/_json" || echo "Warning: OpenObserve unreachable"
+      - name: Upload Playwright report on failure
+        if: steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+      - name: Enforce test quality gate
+        if: steps.jest.outcome != 'success' || steps.playwright.outcome != 'success'
+        run: |
+          echo "Automated test gate failed (Jest: ${{ steps.jest.outcome }}, Playwright: ${{ steps.playwright.outcome }}). Blocking SSH deployment to AWS EC2."
+          exit 1
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -42,7 +112,7 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/devops-practica:${{ github.sha }}
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: publish
     runs-on: ubuntu-latest
     concurrency:
@@ -51,6 +121,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stage infrastructure and deploy on EC2
+        id: ec2_deploy
+        continue-on-error: true
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER }}
@@ -71,6 +143,52 @@ jobs:
           ssh_opts=(-i "$HOME/.ssh/devops_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes)
           ssh "${ssh_opts[@]}" "$EC2_USER@$EC2_HOST" "mkdir -m 700 -- '$REMOTE_DIR'"
           scp -q "${ssh_opts[@]}" scripts/deploy.sh nginx/devops-practica.conf nginx/blue.conf nginx/green.conf "$EC2_USER@$EC2_HOST:$REMOTE_DIR/"
-          # Credentials are sent through encrypted stdin, never via ssh command arguments.
           printf '%s\n%s\n%s\n' "$DOCKERHUB_USERNAME" "$DOCKERHUB_TOKEN" "$IMAGE_SHA" |
             ssh -T "${ssh_opts[@]}" "$EC2_USER@$EC2_HOST" "bash '$REMOTE_DIR/deploy.sh'"
+      - name: Report deployment event to OpenObserve
+        if: always()
+        env:
+          OPENOBSERVE_URL: ${{ secrets.OPENOBSERVE_URL }}
+          OPENOBSERVE_USER: ${{ secrets.OPENOBSERVE_USER }}
+          OPENOBSERVE_PASSWORD: ${{ secrets.OPENOBSERVE_PASSWORD }}
+          OPENOBSERVE_ORG: ${{ secrets.OPENOBSERVE_ORG }}
+          DEPLOY_OUTCOME: ${{ steps.ec2_deploy.outcome }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          ACTOR_NAME: ${{ github.actor }}
+          REPO_NAME: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          if [ -z "$OPENOBSERVE_URL" ] || [ -z "$OPENOBSERVE_USER" ] || [ -z "$OPENOBSERVE_PASSWORD" ]; then
+            echo "OpenObserve secrets not configured; skipping deploy report"
+            exit 0
+          fi
+          ORG="${OPENOBSERVE_ORG:-default}"
+          PAYLOAD=$(node -e '
+            const payload = [{
+              event_type: "cd_deploy",
+              stage: "ec2_blue_green",
+              status: process.env.DEPLOY_OUTCOME,
+              commit_sha: process.env.COMMIT_SHA,
+              commit_message: (process.env.COMMIT_MSG || "").split("\n")[0],
+              branch: process.env.BRANCH_NAME,
+              actor: process.env.ACTOR_NAME,
+              repository: process.env.REPO_NAME,
+              ec2_host: process.env.EC2_HOST,
+              run_id: process.env.RUN_ID,
+              run_url: `${process.env.SERVER_URL}/${process.env.REPO_NAME}/actions/runs/${process.env.RUN_ID}`,
+              timestamp: new Date().toISOString()
+            }];
+            process.stdout.write(JSON.stringify(payload));
+          ')
+          curl -fsS --max-time 10 -X POST \
+            -u "${OPENOBSERVE_USER}:${OPENOBSERVE_PASSWORD}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "${OPENOBSERVE_URL%/}/api/${ORG}/cicd_events/_json" || echo "Warning: OpenObserve unreachable"
+      - name: Enforce deployment result
+        if: steps.ec2_deploy.outcome != 'success'
+        run: exit 1

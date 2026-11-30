@@ -1,11 +1,14 @@
-# Only the runtime source and lockfile can enter the build context.
 *
 !package.json
 !package-lock.json
 !index.js
-# In particular, never send local databases, backups, secrets or installers.
+!telemetry.js
+!public/
+!public/**
 node_modules/
 coverage/
+playwright-report/
+test-results/
 *.sqlite
 *.sqlite-*
 backup_*

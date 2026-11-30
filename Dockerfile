@@ -1,7 +1,5 @@
 FROM node:22-bookworm-slim AS dependencies
 WORKDIR /app
-# sqlite3 is native: its prebuilt binary may require a newer glibc than
-# Bookworm, so compile it here without adding toolchains to the final image.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
@@ -15,6 +13,8 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node index.js ./index.js
+COPY --chown=node:node telemetry.js ./telemetry.js
+COPY --chown=node:node public ./public
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 3000

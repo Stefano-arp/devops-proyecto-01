@@ -6,10 +6,18 @@
   "scripts": {
     "start": "node index.js",
     "test": "jest --runInBand --verbose",
-    "test:coverage": "jest --runInBand --coverage --coverageReporters=text --coverageReporters=lcov"
+    "test:coverage": "jest --runInBand --coverage --coverageReporters=text --coverageReporters=lcov",
+    "test:e2e": "playwright test",
+    "test:all": "npm run test:coverage && npm run test:e2e"
   },
   "jest": {
-    "collectCoverageFrom": ["index.js"],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/tests/e2e/"
+    ],
+    "collectCoverageFrom": [
+      "index.js"
+    ],
     "coverageThreshold": {
       "global": {
         "lines": 70,
@@ -23,11 +31,24 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/api-logs": "^0.223.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.301.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.301.2",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
+    "@opentelemetry/instrumentation-express": "^0.73.0",
+    "@opentelemetry/instrumentation-http": "^0.301.2",
+    "@opentelemetry/resources": "^3.1.1",
+    "@opentelemetry/sdk-logs": "^3.1.1",
+    "@opentelemetry/sdk-metrics": "^3.1.1",
+    "@opentelemetry/sdk-node": "^0.301.2",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
     "cors": "^2.8.5",
     "express": "^4.21.0",
     "sqlite3": "^6.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "jest": "^30.5.2",
     "pdfkit": "^0.20.2",
     "supertest": "^7.3.0"

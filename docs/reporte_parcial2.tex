@@ -1,0 +1,195 @@
+\documentclass[12pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+
+\geometry{margin=2.5cm}
+\onehalfspacing
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Proyecto Parcial 2 --- CI/CD, Pruebas Automatizadas y Observabilidad}
+\fancyhead[R]{DevOps}
+\fancyfoot[C]{\thepage}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{1cm}
+    {\LARGE\bfseries UNIVERSIDAD TECNOL\'OGICA DE QUER\'ETARO\par}
+    \vspace{0.4cm}
+    {\large Divisi\'on de Tecnolog\'ias de Automatizaci\'on e Informaci\'on\par}
+    \vspace{0.2cm}
+    {\large Ingenier\'ia en Desarrollo y Gesti\'on de Software\par}
+    \vspace{2.2cm}
+    {\huge\bfseries Proyecto Parcial 2:\par}
+    \vspace{0.3cm}
+    {\Large\bfseries Arquitectura de Entrega Continua (CI/CD), Pruebas Automatizadas y Observabilidad con OpenObserve\par}
+    \vspace{2.5cm}
+    \begin{tabular}{rl}
+        \textbf{Asignatura:} & DevOps \\
+        \textbf{Profesor:} & [Nombre del Profesor] \\
+        \textbf{Alumno:} & [Tu Nombre Completo] \\
+        \textbf{Matr\'icula:} & [Tu Matr\'icula] \\
+        \textbf{Grupo:} & [Tu Grupo] \\
+    \end{tabular}
+    \vfill
+    {\large Santiago de Quer\'etaro, Qro. --- \today\par}
+\end{titlepage}
+
+\tableofcontents
+\listoffigures
+\newpage
+
+\section{Introducci\'on}
+En el desarrollo moderno de software, la entrega continua y confiable de nuevas funcionalidades exige integrar mecanismos automatizados de verificaci\'on, despliegue y monitoreo permanente. Un flujo de Integraci\'on y Entrega Continua (CI/CD) robusto evita que defectos funcionales o visuales alcancen el entorno productivo, garantizando que cada cambio en el c\'odigo fuente supere pruebas automatizadas de extremo a extremo antes de actualizar los contenedores en producci\'on.
+
+El presente reporte documenta el dise\~no, implementaci\'on y validaci\'on de una arquitectura integral de CI/CD, pruebas automatizadas y observabilidad desplegada sobre Amazon Web Services (AWS EC2). El sistema web desarrollado incluye m\'odulos de registro de usuarios (\textit{Register}), autenticaci\'on (\textit{Login}) mediante tokens JWT y operaciones completas de administraci\'on de usuarios (\textit{CRUD Users}), respaldados por una base de datos SQLite persistente y servidos detr\'as de Nginx con estrategia de despliegue \textit{Blue-Green}. Asimismo, se integra OpenTelemetry (OTLP) y OpenObserve para centralizar registros, m\'etricas de aplicaci\'on, trazas distribuidas, trazabilidad de pipelines y monitoreo de recursos del servidor (CPU, memoria RAM, ancho de banda y temperatura).
+
+\section{Objetivo General}
+Implementar un flujo automatizado de integraci\'on y despliegue continuo (CI/CD) mediante GitHub Actions hacia una instancia de AWS EC2, condicionado a la aprobaci\'on integral de una suite de pruebas automatizadas de extremo a extremo (Frontend y Backend) con Jest y Playwright, integrando una plataforma centralizada de monitoreo y observabilidad con OpenObserve para supervisar tanto el rendimiento de la aplicaci\'on como los recursos de infraestructura del servidor.
+
+\section{Enlaces y Credenciales de Acceso}
+En la Tabla~\ref{tab:enlaces} se presentan las direcciones de acceso al repositorio de c\'odigo fuente, a la aplicaci\'on web desplegada en AWS EC2 y a la plataforma de observabilidad OpenObserve.
+
+\begin{table}[H]
+\centering
+\caption{Enlaces del repositorio, servidor de producci\'on y plataforma de observabilidad}
+\label{tab:enlaces}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Recurso} & \textbf{URL} \\
+\midrule
+Repositorio GitHub & \url{https://github.com/Stefano-arp/devops-proyecto-01} \\
+Aplicaci\'on Web (AWS EC2) & \url{http://[IP_PUBLICA_EC2]} \\
+Endpoint de Salud (API) & \url{http://[IP_PUBLICA_EC2]/api/health} \\
+OpenObserve Dashboard & \url{http://[IP_PUBLICA_EC2]:5080} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En la Tabla~\ref{tab:credenciales} se adjuntan las credenciales de acceso para la evaluaci\'on presencial del sistema web y de OpenObserve.
+
+\begin{table}[H]
+\centering
+\caption{Credenciales de acceso del sistema y de OpenObserve}
+\label{tab:credenciales}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Plataforma} & \textbf{Usuario / Correo} & \textbf{Contrase\~na} & \textbf{Rol / Org} \\
+\midrule
+Aplicaci\'on Web (Admin) & \texttt{admin@devops.local} & \texttt{Admin123!} & Administrador \\
+OpenObserve & \texttt{admin@devops.local} & \texttt{DevOpsO2\#2026} & Org: \texttt{default} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Arquitectura y Requerimientos Funcionales}
+
+\subsection{Sistema Web: Login, Register y CRUD de Usuarios}
+La aplicaci\'on fue construida sobre Node.js con Express y SQLite, incorporando autenticaci\'on segura basada en contrase\~nas cifradas con \texttt{scrypt} y tokens JWT firmados con HMAC-SHA256. El frontend est\'atico servido desde \texttt{public/} expone vistas diferenciadas para iniciar sesi\'on, registrar nuevas cuentas y administrar el cat\'alogo de usuarios (crear, listar, buscar, editar y eliminar) protegiendo las rutas \texttt{/api/users} mediante autorizaci\'on \texttt{Bearer}.
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Pantalla de Login y Registro del sistema web\vspace{2.5cm}}}
+    \caption{Interfaz de autenticaci\'on (Login y Register) desplegada en AWS EC2.}
+    \label{fig:login}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Panel CRUD de Usuarios en ejecuci\'on\vspace{2.5cm}}}
+    \caption{Panel administrativo con operaciones CRUD de usuarios sobre el servidor productivo.}
+    \label{fig:crud}
+\end{figure}
+
+\subsection{RF-01: Automatizaci\'on de Pruebas Integrales (Jest y Playwright)}
+La verificaci\'on de calidad combina dos niveles de pruebas ejecutadas autom\'aticamente en cada \textit{push} y \textit{pull request}:
+\begin{itemize}
+    \item \textbf{Pruebas de Backend con Jest y Supertest}: Validan registro, autenticaci\'on, protecci\'on JWT, operaciones CRUD completas, integridad referencial, persistencia SQLite y umbral m\'inimo de cobertura del 70\%.
+    \item \textbf{Pruebas End-to-End con Playwright}: Ejecutan un navegador Chromium real contra el servidor de la aplicaci\'on verificando salud del backend, bloqueo de endpoints sin token, flujo de registro, rechazo de contrase\~na inv\'alida, inicio de sesi\'on, creaci\'on, b\'usqueda, edici\'on, persistencia tras recarga y eliminaci\'on de usuarios.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Ejecuci\'on exitosa de Jest y Playwright\vspace{2.5cm}}}
+    \caption{Resultados de ejecuci\'on de pruebas automatizadas con Jest (cobertura) y Playwright E2E.}
+    \label{fig:tests}
+\end{figure}
+
+\subsection{RF-02 y RF-03: Pipeline Condicionado y Trazabilidad en OpenObserve}
+El flujo definido en \texttt{.github/workflows/main.yml} se divide en tres \textit{jobs} dependientes (\texttt{test} $\rightarrow$ \texttt{publish} $\rightarrow$ \texttt{deploy}). Si Jest o Playwright fallan, el \textit{job} \texttt{test} env\'ia inmediatamente el incidente en formato JSON a la API HTTP de OpenObserve (\texttt{/api/default/cicd\_events/\_json}) incluyendo identificador de commit, mensaje, rama, usuario ejecutor y estado de cada suite, y finaliza con error para impedir la construcci\'on de la imagen y bloquear toda conexi\'on SSH hacia AWS EC2. Cuando todas las pruebas aprueban, GitHub Actions publica la imagen en Docker Hub, ejecuta el despliegue \textit{Blue-Green} en EC2 y reporta el evento \texttt{cd\_deploy} en OpenObserve.
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Pipeline bloqueado en GitHub Actions por error intencional\vspace{2.5cm}}}
+    \caption{Bloqueo del despliegue SSH en GitHub Actions ante un fallo detectado por Playwright.}
+    \label{fig:ci_fail}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Pipeline exitoso en GitHub Actions con deploy en EC2\vspace{2.5cm}}}
+    \caption{Ejecuci\'on aprobada del pipeline CI/CD con actualizaci\'on autom\'atica de contenedores en AWS EC2.}
+    \label{fig:ci_success}
+\end{figure}
+
+\subsection{RF-04: Observabilidad de la Aplicaci\'on mediante OpenTelemetry (OTLP)}
+El m\'odulo \texttt{telemetry.js} instrumenta el servidor Node.js mediante el SDK oficial de OpenTelemetry exportando por OTLP/HTTP hacia el OpenTelemetry Collector local:
+\begin{itemize}
+    \item \textbf{Logs estructurados}: Eventos operativos, auditor\'ia de autenticaci\'on/CRUD, c\'odigos de estado HTTP y excepciones correlacionados con \texttt{trace\_id} y \texttt{span\_id}.
+    \item \textbf{M\'etricas de endpoints}: Contadores de volumen de peticiones (\texttt{app\_http\_requests\_total}), tasa de errores HTTP (\texttt{app\_http\_errors\_total}) e histogramas de latencia (\texttt{app\_http\_request\_duration\_ms}) etiquetados con \texttt{endpoint}, \texttt{method} y \texttt{statusCode}.
+    \item \textbf{Trazas distribuidas}: Seguimiento completo desde la petici\'on HTTP entrante y la ruta Express hasta cada consulta SQLite instrumentada con spans \texttt{db.sqlite.*}.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Trazas distribuidas HTTP y SQLite en OpenObserve\vspace{2.5cm}}}
+    \caption{Visualizaci\'on de trazas distribuidas (petici\'on HTTP y consultas SQLite) en OpenObserve.}
+    \label{fig:traces}
+\end{figure}
+
+\subsection{RF-05 y RF-06: Monitoreo de Infraestructura EC2, Tableros y Alertas}
+En la instancia de AWS EC2 se despleg\'o un stack de observabilidad compuesto por OpenObserve, OpenTelemetry Collector Contrib (\texttt{hostmetrics}) y un agente ligero de recursos del host (\texttt{host-metrics-agent}). Este conjunto recolecta y grafica en tiempo real el porcentaje de uso de CPU, porcentaje de memoria RAM, ancho de banda de red (RX/TX en KB/s) y temperatura del servidor ($^\circ$C), integr\'andose en tableros interactivos junto con alertas operativas para fallos de CI/CD, alto consumo de CPU y temperatura elevada.
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Dashboard de Infraestructura EC2 (CPU, RAM, Ancho de Banda y Temperatura)\vspace{2.5cm}}}
+    \caption{Tablero de monitoreo de recursos de infraestructura de la instancia AWS EC2 en OpenObserve.}
+    \label{fig:infra_dashboard}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering\vspace{2.5cm}Insertar captura: Dashboard de Aplicaci\'on, registros CI/CD y Alertas en OpenObserve\vspace{2.5cm}}}
+    \caption{Tablero de trazabilidad CI/CD, m\'etricas de endpoints y reglas de alertas operativas en OpenObserve.}
+    \label{fig:app_dashboard}
+\end{figure}
+
+\section{Validaci\'on de Criterios de Aceptaci\'on}
+Para validar los criterios de aceptaci\'on del proyecto se ejecutaron dos escenarios controlados previos a la evaluaci\'on:
+\begin{enumerate}
+    \item \textbf{Escenario de fallo controlado}: Se introdujo un error intencional en la aplicaci\'on y se realiz\'o \texttt{git push} a la rama \texttt{main}. GitHub Actions detect\'o el fallo en la suite automatizada, registr\'o el evento con estado \texttt{failure} en el stream \texttt{cicd\_events} de OpenObserve y bloque\'o los \textit{jobs} \texttt{publish} y \texttt{deploy}, impidiendo cualquier conexi\'on SSH hacia AWS EC2.
+    \item \textbf{Escenario de despliegue exitoso}: Se corrigi\'o el defecto y se realiz\'o un nuevo \texttt{git push}. La suite completa de Jest y Playwright aprob\'o exitosamente, se public\'o la nueva imagen en Docker Hub, se ejecut\'o el cambio \textit{Blue-Green} sin tiempo de inactividad en EC2 y se registr\'o el evento \texttt{cd\_deploy} en OpenObserve.
+    \item \textbf{Visualizaci\'on unificada}: Desde la interfaz web de OpenObserve se confirm\'o la presencia simult\'anea de los registros de ejecuci\'on del pipeline CI/CD, las trazas distribuidas de peticiones HTTP hacia los endpoints de la aplicaci\'on y las gr\'aficas en tiempo real de CPU, ancho de banda, temperatura y memoria RAM de la instancia EC2.
+\end{enumerate}
+
+\section{Conclusiones}
+La integraci\'on de pruebas automatizadas con Jest y Playwright dentro de GitHub Actions, condicionando el despliegue \textit{Blue-Green} en AWS EC2 y acoplando telemetr\'ia completa v\'ia OpenTelemetry hacia OpenObserve, proporciona un ciclo de entrega continua trazable, seguro y observable de extremo a extremo. Esta arquitectura reduce el riesgo operativo al detener cambios defectuosos antes de producci\'on y ofrece visibilidad inmediata sobre el comportamiento de la aplicaci\'on y la salud de la infraestructura.
+
+\end{document}

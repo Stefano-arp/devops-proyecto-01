@@ -1,0 +1,52 @@
+extensions:
+  basicauth/openobserve:
+    client_auth:
+      username: "${env:ZO_ROOT_USER_EMAIL}"
+      password: "${env:ZO_ROOT_USER_PASSWORD}"
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  hostmetrics:
+    collection_interval: 10s
+    root_path: /hostfs
+    scrapers:
+      cpu:
+      memory:
+      network:
+      disk:
+      filesystem:
+      load:
+
+processors:
+  batch:
+    send_batch_size: 1024
+    timeout: 5s
+
+exporters:
+  otlphttp/openobserve:
+    endpoint: "http://127.0.0.1:5080/api/default"
+    auth:
+      authenticator: basicauth/openobserve
+    headers:
+      stream-name: "devops_app"
+
+service:
+  extensions: [basicauth/openobserve]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/openobserve]
+    metrics:
+      receivers: [otlp, hostmetrics]
+      processors: [batch]
+      exporters: [otlphttp/openobserve]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/openobserve]

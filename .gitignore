@@ -1,29 +1,27 @@
-# Ignorar todo en la raíz por defecto
 /*
-
-# Entregables del profesor
 !/.github/
 !/Dockerfile
 !/.dockerignore
 !/README.md
-
-# Código fuente y pruebas
 !/index.js
+!/telemetry.js
 !/package.json
 !/package-lock.json
+!/playwright.config.js
+!/public/
 !/tests/
-
-# Usados por el workflow de despliegue (scp en main.yml)
 !/scripts/
 !/nginx/
-
+!/observability/
+!/docs/
 !/.gitignore
-
-# Defensa extra dentro de las carpetas permitidas
 .env
 .env.*
 *.pem
 *.key
 *.sqlite
+*.sqlite-*
 node_modules/
 coverage/
+playwright-report/
+test-results/

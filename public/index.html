@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DevOps Control Panel - Gestión de Usuarios</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="toast" class="toast hidden" data-testid="toast"></div>
+
+  <main id="auth-view" class="auth-wrapper" data-testid="auth-view">
+    <section class="auth-card">
+      <div class="brand-header">
+        <div class="brand-logo">DO</div>
+        <div>
+          <h1>DevOps Portal</h1>
+          <p class="subtitle">CI/CD, Observabilidad y Gestión de Usuarios</p>
+        </div>
+      </div>
+
+      <div class="tab-switch">
+        <button type="button" id="tab-login" class="tab-btn active" data-testid="tab-login">Iniciar Sesión</button>
+        <button type="button" id="tab-register" class="tab-btn" data-testid="tab-register">Registrarse</button>
+      </div>
+
+      <div id="auth-error" class="alert-error hidden" data-testid="auth-error"></div>
+
+      <form id="login-form" class="form-stack" data-testid="login-form">
+        <label class="field">
+          <span>Usuario o correo electrónico</span>
+          <input type="text" id="login-identifier" data-testid="login-identifier" placeholder="admin@devops.local" required autocomplete="username">
+        </label>
+        <label class="field">
+          <span>Contraseña</span>
+          <input type="password" id="login-password" data-testid="login-password" placeholder="••••••••" required autocomplete="current-password">
+        </label>
+        <button type="submit" class="btn btn-primary" data-testid="login-submit">Ingresar</button>
+      </form>
+
+      <form id="register-form" class="form-stack hidden" data-testid="register-form">
+        <label class="field">
+          <span>Nombre de usuario</span>
+          <input type="text" id="register-username" data-testid="register-username" placeholder="jdoe" required autocomplete="username">
+        </label>
+        <label class="field">
+          <span>Correo electrónico</span>
+          <input type="email" id="register-email" data-testid="register-email" placeholder="usuario@dominio.com" required autocomplete="email">
+        </label>
+        <label class="field">
+          <span>Contraseña (mínimo 6 caracteres)</span>
+          <input type="password" id="register-password" data-testid="register-password" placeholder="••••••••" minlength="6" required autocomplete="new-password">
+        </label>
+        <label class="field">
+          <span>Rol</span>
+          <select id="register-role" data-testid="register-role">
+            <option value="user">Usuario</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary" data-testid="register-submit">Crear cuenta</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="dashboard-view" class="dashboard-wrapper hidden" data-testid="dashboard-view">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-logo small">DO</div>
+        <div>
+          <h2>Gestión de Usuarios</h2>
+          <span id="health-badge" class="badge badge-ok" data-testid="health-badge">API Operativa</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="user-pill">
+          <span id="current-user-name" data-testid="current-user-name"></span>
+          <span id="current-user-role" class="badge badge-role" data-testid="current-user-role"></span>
+        </div>
+        <button type="button" id="logout-btn" class="btn btn-outline" data-testid="logout-btn">Cerrar Sesión</button>
+      </div>
+    </header>
+
+    <section class="content-area">
+      <div class="toolbar">
+        <div class="search-box">
+          <input type="search" id="users-search" data-testid="users-search" placeholder="Buscar por usuario, correo o rol...">
+        </div>
+        <div class="toolbar-right">
+          <span class="counter" data-testid="users-count" id="users-count">0 usuarios</span>
+          <button type="button" id="open-create-user-btn" class="btn btn-primary" data-testid="open-create-user-btn">+ Nuevo Usuario</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <table data-testid="users-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Usuario</th>
+              <th>Correo</th>
+              <th>Rol</th>
+              <th>Creado</th>
+              <th class="col-actions">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody" data-testid="users-tbody"></tbody>
+        </table>
+        <div id="empty-state" class="empty-state hidden" data-testid="empty-state">No hay usuarios registrados</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="user-modal" class="modal-backdrop hidden" data-testid="user-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title" data-testid="modal-title">Nuevo Usuario</h3>
+        <button type="button" id="close-modal-btn" class="icon-btn">&times;</button>
+      </div>
+      <div id="modal-error" class="alert-error hidden" data-testid="modal-error"></div>
+      <form id="user-form" class="form-stack" data-testid="user-form">
+        <input type="hidden" id="user-id">
+        <label class="field">
+          <span>Nombre de usuario</span>
+          <input type="text" id="user-username" data-testid="user-username" required>
+        </label>
+        <label class="field">
+          <span>Correo electrónico</span>
+          <input type="email" id="user-email" data-testid="user-email" required>
+        </label>
+        <label class="field">
+          <span id="password-label">Contraseña</span>
+          <input type="password" id="user-password" data-testid="user-password" placeholder="Mínimo 6 caracteres">
+        </label>
+        <label class="field">
+          <span>Rol</span>
+          <select id="user-role" data-testid="user-role">
+            <option value="user">Usuario</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="user-cancel" class="btn btn-outline" data-testid="user-cancel">Cancelar</button>
+          <button type="submit" id="user-submit" class="btn btn-primary" data-testid="user-submit">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

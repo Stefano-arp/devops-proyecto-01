@@ -1,0 +1,47 @@
+services:
+  openobserve:
+    image: public.ecr.aws/zinclabs/openobserve:latest
+    container_name: openobserve
+    restart: unless-stopped
+    ports:
+      - "5080:5080"
+    environment:
+      - ZO_DATA_DIR=/data
+      - ZO_ROOT_USER_EMAIL=${ZO_ROOT_USER_EMAIL}
+      - ZO_ROOT_USER_PASSWORD=${ZO_ROOT_USER_PASSWORD}
+    volumes:
+      - /opt/devops-practica/openobserve-data:/data
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    depends_on:
+      - openobserve
+    environment:
+      - ZO_ROOT_USER_EMAIL=${ZO_ROOT_USER_EMAIL}
+      - ZO_ROOT_USER_PASSWORD=${ZO_ROOT_USER_PASSWORD}
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - /:/hostfs:ro
+
+  host-metrics-agent:
+    image: node:22-alpine
+    container_name: host-metrics-agent
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    depends_on:
+      - otel-collector
+    environment:
+      - OTLP_METRICS_URL=http://127.0.0.1:4318/v1/metrics
+      - HOST_NAME=${EC2_HOST_LABEL:-aws-ec2-devops}
+      - INTERVAL_MS=10000
+    command: ["node", "/agent/host-agent.js"]
+    volumes:
+      - ./host-agent.js:/agent/host-agent.js:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
