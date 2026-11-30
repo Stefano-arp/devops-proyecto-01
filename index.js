@@ -282,7 +282,7 @@ function createApp(db) {
     try {
       await get(db, 'SELECT 1 AS ok');
       return reply(res, 200, [{
-        message: 'API rota',
+        message: 'API operativa',
         version: process.env.APP_VERSION || 'local',
         timestamp: new Date().toISOString()
       }]);
