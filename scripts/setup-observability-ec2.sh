@@ -32,8 +32,10 @@ docker pull node:22-alpine
 docker rm -f openobserve otel-collector host-metrics-agent >/dev/null 2>&1 || true
 
 docker run -d --name openobserve --restart unless-stopped \
+  --memory=420m \
   -p 5080:5080 \
   -e ZO_DATA_DIR=/data \
+  -e ZO_MEMORY_CACHE_MAX_SIZE=64 \
   -e "ZO_ROOT_USER_EMAIL=$ZO_ROOT_USER_EMAIL" \
   -e "ZO_ROOT_USER_PASSWORD=$ZO_ROOT_USER_PASSWORD" \
   -v "$data_dir:/data" \
@@ -47,6 +49,7 @@ for ((i=0; i<30; i++)); do
 done
 
 docker run -d --name otel-collector --restart unless-stopped \
+  --memory=160m \
   --network host --pid host \
   -e "ZO_ROOT_USER_EMAIL=$ZO_ROOT_USER_EMAIL" \
   -e "ZO_ROOT_USER_PASSWORD=$ZO_ROOT_USER_PASSWORD" \
@@ -56,6 +59,7 @@ docker run -d --name otel-collector --restart unless-stopped \
   --config=/etc/otelcol-contrib/config.yaml >/dev/null
 
 docker run -d --name host-metrics-agent --restart unless-stopped \
+  --memory=64m \
   --network host --pid host \
   -e OTLP_METRICS_URL=http://127.0.0.1:4318/v1/metrics \
   -e "HOST_NAME=$EC2_HOST_LABEL" \

@@ -140,7 +140,7 @@ jobs:
           printf '%s\n' "$EC2_SSH_KEY" > "$HOME/.ssh/devops_deploy"
           printf '%s\n' "$EC2_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/devops_deploy" "$HOME/.ssh/known_hosts"
-          ssh_opts=(-i "$HOME/.ssh/devops_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes)
+          ssh_opts=(-i "$HOME/.ssh/devops_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=20)
           ssh "${ssh_opts[@]}" "$EC2_USER@$EC2_HOST" "mkdir -m 700 -- '$REMOTE_DIR'"
           scp -q "${ssh_opts[@]}" scripts/deploy.sh nginx/devops-practica.conf nginx/blue.conf nginx/green.conf "$EC2_USER@$EC2_HOST:$REMOTE_DIR/"
           printf '%s\n%s\n%s\n' "$DOCKERHUB_USERNAME" "$DOCKERHUB_TOKEN" "$IMAGE_SHA" |

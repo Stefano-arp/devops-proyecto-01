@@ -121,7 +121,9 @@ docker_config="$(mktemp -d)"
 export DOCKER_CONFIG="$docker_config"
 printf '%s' "$docker_token" | docker login --username "$docker_user" --password-stdin >/dev/null
 unset docker_token
+echo "Pulling $image"
 docker pull "$image" >/dev/null
+echo "Starting $new_container"
 
 docker run --rm --mount "type=bind,src=$data_dir,dst=/app/data" "$image" node -e \
     "const fs=require('fs');fs.accessSync('/app/data',fs.constants.W_OK);const db='/app/data/database.sqlite';if(fs.existsSync(db))fs.accessSync(db,fs.constants.W_OK)" >/dev/null
@@ -134,7 +136,7 @@ if docker container inspect "$new_container" >/dev/null 2>&1; then
     docker rm -f -- "$new_container" >/dev/null
 fi
 new_attempted=1
-docker run -d --name "$new_container" --label app=devops-practica --label "devops.commit=$image_sha" \
+docker run -d --name "$new_container" --memory=256m --label app=devops-practica --label "devops.commit=$image_sha" \
     --add-host=host.docker.internal:host-gateway \
     --env "APP_VERSION=$image_sha" \
     --env "JWT_SECRET=$jwt_secret" \
