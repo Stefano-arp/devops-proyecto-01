@@ -22,7 +22,8 @@ ZO_ROOT_USER_EMAIL=${ZO_ROOT_USER_EMAIL}
 ZO_ROOT_USER_PASSWORD=${ZO_ROOT_USER_PASSWORD}
 EC2_HOST_LABEL=${EC2_HOST_LABEL}
 EOF
-sudo chmod 600 "$target_dir/.env"
+sudo chown "$(id -u):$(id -g)" "$target_dir/.env"
+chmod 600 "$target_dir/.env"
 
 cd "$target_dir"
 docker compose --env-file "$target_dir/.env" pull
