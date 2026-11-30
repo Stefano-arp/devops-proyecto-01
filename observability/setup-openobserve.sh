@@ -5,6 +5,7 @@ O2_URL="${OPENOBSERVE_URL:-http://127.0.0.1:5080}"
 O2_ORG="${OPENOBSERVE_ORG:-default}"
 O2_USER="${ZO_ROOT_USER_EMAIL:?Missing ZO_ROOT_USER_EMAIL}"
 O2_PASS="${ZO_ROOT_USER_PASSWORD:?Missing ZO_ROOT_USER_PASSWORD}"
+WEBHOOK_URL="${ALERT_WEBHOOK_URL:-https://httpbin.org/post}"
 
 for ((i=0; i<30; i++)); do
   if curl -fsS "${O2_URL%/}/healthz" >/dev/null 2>&1; then
@@ -298,8 +299,8 @@ APP_CICD_DASHBOARD=$(cat <<EOF
 EOF
 )
 
-post_json "Dashboard Infraestructura EC2" "${O2_URL%/}/api/v2/${O2_ORG}/dashboards?folder=default" "$INFRA_DASHBOARD"
-post_json "Dashboard Aplicacion y CI/CD" "${O2_URL%/}/api/v2/${O2_ORG}/dashboards?folder=default" "$APP_CICD_DASHBOARD"
+post_json "Dashboard Infraestructura EC2" "${O2_URL%/}/api/${O2_ORG}/dashboards?folder=default" "$INFRA_DASHBOARD"
+post_json "Dashboard Aplicacion y CI/CD" "${O2_URL%/}/api/${O2_ORG}/dashboards?folder=default" "$APP_CICD_DASHBOARD"
 
 post_json "Template Webhook" "${O2_URL%/}/api/${O2_ORG}/alerts/templates" '{
   "name": "devops_webhook_template",
@@ -307,14 +308,14 @@ post_json "Template Webhook" "${O2_URL%/}/api/${O2_ORG}/alerts/templates" '{
   "type": "http"
 }'
 
-post_json "Destino Webhook" "${O2_URL%/}/api/${O2_ORG}/alerts/destinations" '{
-  "name": "devops_local_webhook",
-  "url": "http://127.0.0.1:80/api/health",
-  "method": "get",
-  "template": "devops_webhook_template",
-  "headers": {},
-  "skip_tls_verify": true
-}'
+post_json "Destino Webhook" "${O2_URL%/}/api/${O2_ORG}/alerts/destinations" "{
+  \"name\": \"devops_alert_webhook\",
+  \"url\": \"${WEBHOOK_URL}\",
+  \"method\": \"post\",
+  \"template\": \"devops_webhook_template\",
+  \"headers\": {},
+  \"skip_tls_verify\": true
+}"
 
 post_json "Alerta Fallo CI/CD" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
   \"name\": \"Alerta_Fallo_Pipeline_CICD\",
@@ -337,7 +338,7 @@ post_json "Alerta Fallo CI/CD" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
     \"silence\": 5,
     \"timezone\": \"UTC\"
   },
-  \"destinations\": [\"devops_local_webhook\"],
+  \"destinations\": [\"devops_alert_webhook\"],
   \"enabled\": true,
   \"description\": \"Detecta fallos en pruebas automatizadas o despliegue CI/CD\"
 }"
@@ -350,8 +351,8 @@ post_json "Alerta Alto CPU EC2" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
   \"stream_name\": \"ec2_cpu_usage_percent\",
   \"is_real_time\": false,
   \"query_condition\": {
-    \"type\": \"promql\",
-    \"promql\": \"avg(ec2_cpu_usage_percent)\"
+    \"type\": \"sql\",
+    \"sql\": \"SELECT avg(value) AS total FROM \\\"ec2_cpu_usage_percent\\\"\"
   },
   \"trigger_condition\": {
     \"period\": 5,
@@ -363,7 +364,7 @@ post_json "Alerta Alto CPU EC2" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
     \"silence\": 5,
     \"timezone\": \"UTC\"
   },
-  \"destinations\": [\"devops_local_webhook\"],
+  \"destinations\": [\"devops_alert_webhook\"],
   \"enabled\": true,
   \"description\": \"Alerta cuando el uso de CPU en EC2 supera 80%\"
 }"
@@ -376,8 +377,8 @@ post_json "Alerta Alta Temperatura EC2" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
   \"stream_name\": \"ec2_temperature_celsius\",
   \"is_real_time\": false,
   \"query_condition\": {
-    \"type\": \"promql\",
-    \"promql\": \"avg(ec2_temperature_celsius)\"
+    \"type\": \"sql\",
+    \"sql\": \"SELECT avg(value) AS total FROM \\\"ec2_temperature_celsius\\\"\"
   },
   \"trigger_condition\": {
     \"period\": 5,
@@ -389,7 +390,7 @@ post_json "Alerta Alta Temperatura EC2" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
     \"silence\": 5,
     \"timezone\": \"UTC\"
   },
-  \"destinations\": [\"devops_local_webhook\"],
+  \"destinations\": [\"devops_alert_webhook\"],
   \"enabled\": true,
   \"description\": \"Alerta cuando la temperatura del servidor supera 75 C\"
 }"
@@ -398,12 +399,12 @@ post_json "Alerta Errores HTTP App" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
   \"name\": \"Alerta_Errores_HTTP_App\",
   \"folder_id\": \"default\",
   \"owner\": \"${O2_USER}\",
-  \"stream_type\": \"metrics\",
-  \"stream_name\": \"app_http_errors_total\",
+  \"stream_type\": \"logs\",
+  \"stream_name\": \"devops_app\",
   \"is_real_time\": false,
   \"query_condition\": {
-    \"type\": \"promql\",
-    \"promql\": \"sum(increase(app_http_errors_total[5m]))\"
+    \"type\": \"sql\",
+    \"sql\": \"SELECT count(*) AS total FROM \\\"devops_app\\\" WHERE statuscode >= 400\"
   },
   \"trigger_condition\": {
     \"period\": 5,
@@ -415,7 +416,7 @@ post_json "Alerta Errores HTTP App" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
     \"silence\": 5,
     \"timezone\": \"UTC\"
   },
-  \"destinations\": [\"devops_local_webhook\"],
+  \"destinations\": [\"devops_alert_webhook\"],
   \"enabled\": true,
   \"description\": \"Alerta cuando la aplicacion registra errores HTTP 4xx o 5xx\"
 }"
