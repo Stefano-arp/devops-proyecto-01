@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+if [[ "${USER:-}" == "cloudshell-user" ]]; then
+  echo "Error: estas en AWS CloudShell, no en tu instancia EC2. Conectate a tu EC2 por SSH o EC2 Instance Connect." >&2
+  exit 1
+fi
+
+command -v docker >/dev/null || { echo "Error: docker no esta instalado" >&2; exit 1; }
+docker info >/dev/null || { echo "Error: el demonio de docker no responde para este usuario" >&2; exit 1; }
+
 ZO_ROOT_USER_EMAIL="${1:-admin@devops.local}"
 ZO_ROOT_USER_PASSWORD="${2:-DevOpsO2#2026}"
 EC2_HOST_LABEL="${3:-aws-ec2-devops}"
@@ -17,17 +25,19 @@ sudo cp "$repo_obs_dir/host-agent.js" "$target_dir/host-agent.js"
 sudo cp "$repo_obs_dir/setup-openobserve.sh" "$target_dir/setup-openobserve.sh"
 sudo chmod +x "$target_dir/setup-openobserve.sh"
 
-cat <<EOF | sudo tee "$target_dir/.env" >/dev/null
-ZO_ROOT_USER_EMAIL=${ZO_ROOT_USER_EMAIL}
-ZO_ROOT_USER_PASSWORD=${ZO_ROOT_USER_PASSWORD}
-EC2_HOST_LABEL=${EC2_HOST_LABEL}
-EOF
-sudo chown "$(id -u):$(id -g)" "$target_dir/.env"
-chmod 600 "$target_dir/.env"
+docker pull public.ecr.aws/zinclabs/openobserve:latest
+docker pull otel/opentelemetry-collector-contrib:latest
+docker pull node:22-alpine
 
-cd "$target_dir"
-docker compose --env-file "$target_dir/.env" pull
-docker compose --env-file "$target_dir/.env" up -d
+docker rm -f openobserve otel-collector host-metrics-agent >/dev/null 2>&1 || true
+
+docker run -d --name openobserve --restart unless-stopped \
+  -p 5080:5080 \
+  -e ZO_DATA_DIR=/data \
+  -e "ZO_ROOT_USER_EMAIL=$ZO_ROOT_USER_EMAIL" \
+  -e "ZO_ROOT_USER_PASSWORD=$ZO_ROOT_USER_PASSWORD" \
+  -v "$data_dir:/data" \
+  public.ecr.aws/zinclabs/openobserve:latest >/dev/null
 
 for ((i=0; i<30; i++)); do
   if curl -fsS http://127.0.0.1:5080/healthz >/dev/null 2>&1; then
@@ -35,6 +45,26 @@ for ((i=0; i<30; i++)); do
   fi
   sleep 2
 done
+
+docker run -d --name otel-collector --restart unless-stopped \
+  --network host --pid host \
+  -e "ZO_ROOT_USER_EMAIL=$ZO_ROOT_USER_EMAIL" \
+  -e "ZO_ROOT_USER_PASSWORD=$ZO_ROOT_USER_PASSWORD" \
+  -v "$target_dir/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro" \
+  -v "/:/hostfs:ro" \
+  otel/opentelemetry-collector-contrib:latest \
+  --config=/etc/otelcol-contrib/config.yaml >/dev/null
+
+docker run -d --name host-metrics-agent --restart unless-stopped \
+  --network host --pid host \
+  -e OTLP_METRICS_URL=http://127.0.0.1:4318/v1/metrics \
+  -e "HOST_NAME=$EC2_HOST_LABEL" \
+  -e INTERVAL_MS=10000 \
+  -v "$target_dir/host-agent.js:/agent/host-agent.js:ro" \
+  -v "/proc:/host/proc:ro" \
+  -v "/sys:/host/sys:ro" \
+  node:22-alpine \
+  node /agent/host-agent.js >/dev/null
 
 OPENOBSERVE_URL="http://127.0.0.1:5080" \
 OPENOBSERVE_ORG="default" \
@@ -44,3 +74,4 @@ bash "$target_dir/setup-openobserve.sh"
 
 echo "OpenObserve activo en puerto 5080"
 echo "Usuario: $ZO_ROOT_USER_EMAIL"
+docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
