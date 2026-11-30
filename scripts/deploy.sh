@@ -194,3 +194,4 @@ if [[ -n "$previous" ]]; then
     fi
 fi
 echo "Deployed commit $image_sha on $new_slot"
+docker image prune -f >/dev/null 2>&1 || true

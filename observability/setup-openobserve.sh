@@ -18,21 +18,33 @@ curl -fsS -u "${O2_USER}:${O2_PASS}" -X POST \
   -d '[{"event_type":"system_init","stage":"observability_bootstrap","status":"success","commit_sha":"init","branch":"main","actor":"setup-script","timestamp":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"}]' \
   "${O2_URL%/}/api/${O2_ORG}/cicd_events/_json" >/dev/null
 
-create_dashboard() {
-  local payload="$1"
-  curl -sS -o /dev/null -w "%{http_code}" -u "${O2_USER}:${O2_PASS}" -X POST \
+post_json() {
+  local label="$1"
+  local url="$2"
+  local payload="$3"
+  local resp
+  resp="$(curl -sS -w "\nHTTP_STATUS:%{http_code}" -u "${O2_USER}:${O2_PASS}" -X POST \
     -H "Content-Type: application/json" \
     -d "$payload" \
-    "${O2_URL%/}/api/v2/${O2_ORG}/dashboards?folder=default"
+    "$url")"
+  local code="${resp##*HTTP_STATUS:}"
+  local body="${resp%HTTP_STATUS:*}"
+  echo "${label}: HTTP ${code}"
+  if [[ "$code" != "200" && "$code" != "201" ]]; then
+    echo "  Detalle: ${body}"
+  fi
 }
 
-INFRA_DASHBOARD='{
-  "version": 2,
+INFRA_DASHBOARD=$(cat <<EOF
+{
+  "version": 5,
   "title": "Infraestructura EC2 - Parcial 2",
   "description": "Monitoreo en tiempo real de CPU, Memoria RAM, Ancho de Banda y Temperatura",
+  "role": "",
+  "owner": "${O2_USER}",
   "tabs": [
     {
-      "tabId": "infra_tab",
+      "tabId": "default",
       "name": "Recursos EC2",
       "panels": [
         {
@@ -40,93 +52,138 @@ INFRA_DASHBOARD='{
           "type": "line",
           "title": "Consumo de CPU (%)",
           "description": "Porcentaje de utilizacion de CPU en AWS EC2",
+          "layout": { "x": 0, "y": 0, "w": 12, "h": 8, "i": 1 },
+          "config": { "show_legends": true, "unit": "percent", "decimals": 2 },
           "queryType": "promql",
           "queries": [
             {
               "query": "ec2_cpu_usage_percent",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "ec2_cpu_usage_percent", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "CPU %" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "CPU %" },
+              "fields": {
+                "stream": "ec2_cpu_usage_percent",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 0, "y": 0, "w": 6, "h": 5, "i": 1 },
-          "config": { "show_legends": true, "unit": "percent" }
+          ]
         },
         {
           "id": "panel_ram",
           "type": "line",
           "title": "Consumo de Memoria RAM (%)",
           "description": "Porcentaje de memoria RAM utilizada en AWS EC2",
+          "layout": { "x": 12, "y": 0, "w": 12, "h": 8, "i": 2 },
+          "config": { "show_legends": true, "unit": "percent", "decimals": 2 },
           "queryType": "promql",
           "queries": [
             {
               "query": "ec2_memory_usage_percent",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "ec2_memory_usage_percent", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "RAM %" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "RAM %" },
+              "fields": {
+                "stream": "ec2_memory_usage_percent",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 6, "y": 0, "w": 6, "h": 5, "i": 2 },
-          "config": { "show_legends": true, "unit": "percent" }
+          ]
         },
         {
           "id": "panel_bandwidth",
           "type": "line",
           "title": "Ancho de Banda de Red (KB/s)",
           "description": "Trafico de red entrante y saliente en AWS EC2",
+          "layout": { "x": 0, "y": 8, "w": 12, "h": 8, "i": 3 },
+          "config": { "show_legends": true, "decimals": 2 },
           "queryType": "promql",
           "queries": [
             {
               "query": "ec2_network_rx_kbps",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "ec2_network_rx_kbps", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "RX KB/s" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "RX KB/s" },
+              "fields": {
+                "stream": "ec2_network_rx_kbps",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             },
             {
               "query": "ec2_network_tx_kbps",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "ec2_network_tx_kbps", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "TX KB/s" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "TX KB/s" },
+              "fields": {
+                "stream": "ec2_network_tx_kbps",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 0, "y": 5, "w": 6, "h": 5, "i": 3 },
-          "config": { "show_legends": true }
+          ]
         },
         {
           "id": "panel_temp",
           "type": "line",
           "title": "Temperatura del Servidor (C)",
           "description": "Telemetria termica de la instancia EC2",
+          "layout": { "x": 12, "y": 8, "w": 12, "h": 8, "i": 4 },
+          "config": { "show_legends": true, "decimals": 2 },
           "queryType": "promql",
           "queries": [
             {
               "query": "ec2_temperature_celsius",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "ec2_temperature_celsius", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "Temp C" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "Temp C" },
+              "fields": {
+                "stream": "ec2_temperature_celsius",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 6, "y": 5, "w": 6, "h": 5, "i": 4 },
-          "config": { "show_legends": true }
+          ]
         }
       ]
     }
   ],
   "variables": { "list": [], "showDynamicFilters": true }
-}'
+}
+EOF
+)
 
-APP_CICD_DASHBOARD='{
-  "version": 2,
+APP_CICD_DASHBOARD=$(cat <<EOF
+{
+  "version": 5,
   "title": "Observabilidad Aplicacion y CI/CD - Parcial 2",
   "description": "Trazabilidad CI/CD, volumen HTTP, latencia y errores por endpoint",
+  "role": "",
+  "owner": "${O2_USER}",
   "tabs": [
     {
-      "tabId": "app_tab",
+      "tabId": "default",
       "name": "Aplicacion y Pipeline",
       "panels": [
         {
@@ -134,200 +191,233 @@ APP_CICD_DASHBOARD='{
           "type": "bar",
           "title": "Ejecuciones CI/CD por Estado",
           "description": "Resultados de pruebas y despliegues en GitHub Actions",
+          "layout": { "x": 0, "y": 0, "w": 12, "h": 8, "i": 1 },
+          "config": { "show_legends": true },
           "queryType": "sql",
           "queries": [
             {
-              "query": "SELECT status, count(*) AS total FROM \"cicd_events\" GROUP BY status",
+              "query": "SELECT status AS x_axis_1, count(*) AS y_axis_1 FROM \"cicd_events\" GROUP BY status",
               "customQuery": true,
-              "queryType": "sql",
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "" },
               "fields": {
                 "stream": "cicd_events",
                 "stream_type": "logs",
-                "x": [{ "label": "status", "alias": "status", "column": "status", "color": null }],
-                "y": [{ "label": "total", "alias": "total", "column": "total", "color": null }],
+                "x": [{ "label": "status", "alias": "x_axis_1", "column": "status", "color": null }],
+                "y": [{ "label": "total", "alias": "y_axis_1", "column": "status", "color": "#5960b2", "aggregationFunction": "count" }],
                 "z": [],
-                "filter": []
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
               }
             }
-          ],
-          "layout": { "x": 0, "y": 0, "w": 6, "h": 5, "i": 1 },
-          "config": { "show_legends": true }
+          ]
         },
         {
           "id": "panel_rps",
           "type": "line",
           "title": "Peticiones HTTP por Segundo",
           "description": "Volumen de peticiones por endpoint y statusCode",
+          "layout": { "x": 12, "y": 0, "w": 12, "h": 8, "i": 2 },
+          "config": { "show_legends": true },
           "queryType": "promql",
           "queries": [
             {
               "query": "sum by (endpoint, statusCode) (rate(app_http_requests_total[1m]))",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "app_http_requests_total", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "{{endpoint}} ({{statusCode}})" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "{{endpoint}} ({{statusCode}})" },
+              "fields": {
+                "stream": "app_http_requests_total",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 6, "y": 0, "w": 6, "h": 5, "i": 2 },
-          "config": { "show_legends": true }
+          ]
         },
         {
           "id": "panel_latency",
           "type": "line",
           "title": "Latencia Promedio por Endpoint (ms)",
           "description": "Tiempo de respuesta HTTP por endpoint",
+          "layout": { "x": 0, "y": 8, "w": 12, "h": 8, "i": 3 },
+          "config": { "show_legends": true },
           "queryType": "promql",
           "queries": [
             {
               "query": "sum by (endpoint) (rate(app_http_request_duration_ms_sum[5m])) / sum by (endpoint) (rate(app_http_request_duration_ms_count[5m]))",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "app_http_request_duration_ms_sum", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "{{endpoint}}" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "{{endpoint}}" },
+              "fields": {
+                "stream": "app_http_request_duration_ms_sum",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 0, "y": 5, "w": 6, "h": 5, "i": 3 },
-          "config": { "show_legends": true }
+          ]
         },
         {
           "id": "panel_errors",
           "type": "line",
           "title": "Errores HTTP por Endpoint",
           "description": "Tasa de respuestas HTTP 4xx/5xx",
+          "layout": { "x": 12, "y": 8, "w": 12, "h": 8, "i": 4 },
+          "config": { "show_legends": true },
           "queryType": "promql",
           "queries": [
             {
               "query": "sum by (endpoint, statusCode) (increase(app_http_errors_total[5m]))",
               "customQuery": true,
-              "queryType": "promql",
-              "fields": { "stream": "app_http_errors_total", "stream_type": "metrics", "x": [], "y": [], "z": [], "filter": [] },
-              "config": { "promql_legend": "{{endpoint}} {{statusCode}}" }
+              "vrlFunctionQuery": "",
+              "config": { "promql_legend": "{{endpoint}} {{statusCode}}" },
+              "fields": {
+                "stream": "app_http_errors_total",
+                "stream_type": "metrics",
+                "x": [],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": { "filterType": "group", "logicalOperator": "AND", "conditions": [] }
+              }
             }
-          ],
-          "layout": { "x": 6, "y": 5, "w": 6, "h": 5, "i": 4 },
-          "config": { "show_legends": true }
+          ]
         }
       ]
     }
   ],
   "variables": { "list": [], "showDynamicFilters": true }
-}'
-
-code1="$(create_dashboard "$INFRA_DASHBOARD")"
-code2="$(create_dashboard "$APP_CICD_DASHBOARD")"
-echo "Dashboard Infraestructura EC2 HTTP $code1"
-echo "Dashboard Aplicacion y CI/CD HTTP $code2"
-
-curl -sS -o /dev/null -u "${O2_USER}:${O2_PASS}" -X POST \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "devops_webhook_template",
-    "body": "{\"alert\":\"{alert_name}\",\"stream\":\"{stream_name}\",\"org\":\"{org_name}\",\"timestamp\":\"{timestamp}\"}",
-    "type": "http"
-  }' \
-  "${O2_URL%/}/api/${O2_ORG}/alerts/templates" || true
-
-curl -sS -o /dev/null -u "${O2_USER}:${O2_PASS}" -X POST \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "devops_local_webhook",
-    "url": "http://127.0.0.1:80/api/health",
-    "method": "get",
-    "template": "devops_webhook_template",
-    "headers": {},
-    "skip_tls_verify": true
-  }' \
-  "${O2_URL%/}/api/${O2_ORG}/alerts/destinations" || true
-
-create_alert() {
-  local payload="$1"
-  local code
-  code="$(curl -sS -o /dev/null -w "%{http_code}" -u "${O2_USER}:${O2_PASS}" -X POST \
-    -H "Content-Type: application/json" \
-    -d "$payload" \
-    "${O2_URL%/}/api/v2/${O2_ORG}/alerts?folder=default")"
-  echo "Alert create HTTP $code"
 }
+EOF
+)
 
-create_alert '{
-  "name": "Alerta_Fallo_Pipeline_CICD",
-  "stream_type": "logs",
-  "stream_name": "cicd_events",
-  "is_real_time": false,
-  "query_condition": {
-    "type": "sql",
-    "sql": "SELECT count(*) AS total FROM \"cicd_events\" WHERE status = '\''failure'\''",
-    "aggregation": null,
-    "vrl_function": null,
-    "multi_time_range": []
-  },
-  "trigger_condition": {
-    "period": 5,
-    "operator": ">=",
-    "threshold": 1,
-    "frequency": 1,
-    "cron": "",
-    "frequency_type": "minutes",
-    "silence": 5,
-    "timezone": "UTC"
-  },
-  "destinations": ["devops_local_webhook"],
-  "enabled": true,
-  "description": "Detecta fallos en pruebas automatizadas o despliegue CI/CD"
+post_json "Dashboard Infraestructura EC2" "${O2_URL%/}/api/v2/${O2_ORG}/dashboards?folder=default" "$INFRA_DASHBOARD"
+post_json "Dashboard Aplicacion y CI/CD" "${O2_URL%/}/api/v2/${O2_ORG}/dashboards?folder=default" "$APP_CICD_DASHBOARD"
+
+post_json "Template Webhook" "${O2_URL%/}/api/${O2_ORG}/alerts/templates" '{
+  "name": "devops_webhook_template",
+  "body": "{\"alert\":\"{alert_name}\",\"stream\":\"{stream_name}\",\"org\":\"{org_name}\",\"timestamp\":\"{timestamp}\"}",
+  "type": "http"
 }'
 
-create_alert '{
-  "name": "Alerta_Alto_CPU_EC2",
-  "stream_type": "metrics",
-  "stream_name": "ec2_cpu_usage_percent",
-  "is_real_time": false,
-  "query_condition": {
-    "type": "promql",
-    "promql": "avg(ec2_cpu_usage_percent)",
-    "aggregation": null,
-    "vrl_function": null,
-    "multi_time_range": []
-  },
-  "trigger_condition": {
-    "period": 5,
-    "operator": ">=",
-    "threshold": 80,
-    "frequency": 1,
-    "cron": "",
-    "frequency_type": "minutes",
-    "silence": 5,
-    "timezone": "UTC"
-  },
-  "destinations": ["devops_local_webhook"],
-  "enabled": true,
-  "description": "Alerta cuando el uso de CPU en EC2 supera 80%"
+post_json "Destino Webhook" "${O2_URL%/}/api/${O2_ORG}/alerts/destinations" '{
+  "name": "devops_local_webhook",
+  "url": "http://127.0.0.1:80/api/health",
+  "method": "get",
+  "template": "devops_webhook_template",
+  "headers": {},
+  "skip_tls_verify": true
 }'
 
-create_alert '{
-  "name": "Alerta_Alta_Temperatura_EC2",
-  "stream_type": "metrics",
-  "stream_name": "ec2_temperature_celsius",
-  "is_real_time": false,
-  "query_condition": {
-    "type": "promql",
-    "promql": "avg(ec2_temperature_celsius)",
-    "aggregation": null,
-    "vrl_function": null,
-    "multi_time_range": []
+post_json "Alerta Fallo CI/CD" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
+  \"name\": \"Alerta_Fallo_Pipeline_CICD\",
+  \"folder_id\": \"default\",
+  \"owner\": \"${O2_USER}\",
+  \"stream_type\": \"logs\",
+  \"stream_name\": \"cicd_events\",
+  \"is_real_time\": false,
+  \"query_condition\": {
+    \"type\": \"sql\",
+    \"sql\": \"SELECT count(*) AS total FROM \\\"cicd_events\\\" WHERE status = 'failure'\"
   },
-  "trigger_condition": {
-    "period": 5,
-    "operator": ">=",
-    "threshold": 75,
-    "frequency": 1,
-    "cron": "",
-    "frequency_type": "minutes",
-    "silence": 5,
-    "timezone": "UTC"
+  \"trigger_condition\": {
+    \"period\": 5,
+    \"operator\": \">=\",
+    \"threshold\": 1,
+    \"frequency\": 1,
+    \"cron\": \"\",
+    \"frequency_type\": \"minutes\",
+    \"silence\": 5,
+    \"timezone\": \"UTC\"
   },
-  "destinations": ["devops_local_webhook"],
-  "enabled": true,
-  "description": "Alerta cuando la temperatura estimada del servidor supera 75 C"
-}'
+  \"destinations\": [\"devops_local_webhook\"],
+  \"enabled\": true,
+  \"description\": \"Detecta fallos en pruebas automatizadas o despliegue CI/CD\"
+}"
+
+post_json "Alerta Alto CPU EC2" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
+  \"name\": \"Alerta_Alto_CPU_EC2\",
+  \"folder_id\": \"default\",
+  \"owner\": \"${O2_USER}\",
+  \"stream_type\": \"metrics\",
+  \"stream_name\": \"ec2_cpu_usage_percent\",
+  \"is_real_time\": false,
+  \"query_condition\": {
+    \"type\": \"promql\",
+    \"promql\": \"avg(ec2_cpu_usage_percent)\"
+  },
+  \"trigger_condition\": {
+    \"period\": 5,
+    \"operator\": \">=\",
+    \"threshold\": 80,
+    \"frequency\": 1,
+    \"cron\": \"\",
+    \"frequency_type\": \"minutes\",
+    \"silence\": 5,
+    \"timezone\": \"UTC\"
+  },
+  \"destinations\": [\"devops_local_webhook\"],
+  \"enabled\": true,
+  \"description\": \"Alerta cuando el uso de CPU en EC2 supera 80%\"
+}"
+
+post_json "Alerta Alta Temperatura EC2" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
+  \"name\": \"Alerta_Alta_Temperatura_EC2\",
+  \"folder_id\": \"default\",
+  \"owner\": \"${O2_USER}\",
+  \"stream_type\": \"metrics\",
+  \"stream_name\": \"ec2_temperature_celsius\",
+  \"is_real_time\": false,
+  \"query_condition\": {
+    \"type\": \"promql\",
+    \"promql\": \"avg(ec2_temperature_celsius)\"
+  },
+  \"trigger_condition\": {
+    \"period\": 5,
+    \"operator\": \">=\",
+    \"threshold\": 75,
+    \"frequency\": 1,
+    \"cron\": \"\",
+    \"frequency_type\": \"minutes\",
+    \"silence\": 5,
+    \"timezone\": \"UTC\"
+  },
+  \"destinations\": [\"devops_local_webhook\"],
+  \"enabled\": true,
+  \"description\": \"Alerta cuando la temperatura del servidor supera 75 C\"
+}"
+
+post_json "Alerta Errores HTTP App" "${O2_URL%/}/api/v2/${O2_ORG}/alerts" "{
+  \"name\": \"Alerta_Errores_HTTP_App\",
+  \"folder_id\": \"default\",
+  \"owner\": \"${O2_USER}\",
+  \"stream_type\": \"metrics\",
+  \"stream_name\": \"app_http_errors_total\",
+  \"is_real_time\": false,
+  \"query_condition\": {
+    \"type\": \"promql\",
+    \"promql\": \"sum(increase(app_http_errors_total[5m]))\"
+  },
+  \"trigger_condition\": {
+    \"period\": 5,
+    \"operator\": \">=\",
+    \"threshold\": 5,
+    \"frequency\": 1,
+    \"cron\": \"\",
+    \"frequency_type\": \"minutes\",
+    \"silence\": 5,
+    \"timezone\": \"UTC\"
+  },
+  \"destinations\": [\"devops_local_webhook\"],
+  \"enabled\": true,
+  \"description\": \"Alerta cuando la aplicacion registra errores HTTP 4xx o 5xx\"
+}"
 
 echo "Provisioning de OpenObserve completado."
